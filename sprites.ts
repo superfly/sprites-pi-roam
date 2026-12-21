@@ -16,12 +16,20 @@ import { DEFAULT_BASE_URL, exec, run, type SpritesApi, SpritesApiError, writeFil
 /** The environment variable holding the Sprites token on the Pi's server. */
 export const TOKEN_VARIABLE = "SPRITES_TOKEN";
 
-/** The Sprites API for the server's token (`SPRITES_TOKEN`, or `SPRITE_TOKEN`); refused in words without one. */
-export function spritesApi(env: NodeJS.ProcessEnv = process.env): SpritesApi {
-	const token = (env[TOKEN_VARIABLE] ?? env.SPRITE_TOKEN ?? "").trim();
+/**
+ * The Sprites API with `saved`, the token kept in the vault for a machine, else the server's (`SPRITES_TOKEN`, or
+ * `SPRITE_TOKEN`); refused in words without either.
+ */
+export function spritesApi(env: NodeJS.ProcessEnv = process.env, saved = ""): SpritesApi {
+	const token = (saved.trim() || (env[TOKEN_VARIABLE] ?? env.SPRITE_TOKEN ?? "")).trim();
 	if (token === "") throw spritesError(messages.message("noToken"), "");
 	const baseURL = (env.SPRITES_API_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
 	return { baseURL, token };
+}
+
+/** Whether the server has a Sprites token of its own (`SPRITES_TOKEN`, or `SPRITE_TOKEN`). */
+export function serverHasToken(env: NodeJS.ProcessEnv = process.env): boolean {
+	return (env[TOKEN_VARIABLE] ?? env.SPRITE_TOKEN ?? "").trim() !== "";
 }
 
 /** pi-env's names for the Sprite's architecture, from `uname -m`. */

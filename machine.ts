@@ -6,7 +6,7 @@ import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { machineGone, machineStatus } from "@earendil-works/pi-roam/v1/server/environments";
 import { SpritesChannels } from "./channels.ts";
 import { SpriteMachine } from "./contract.ts";
-import { SpriteFacts } from "./own.ts";
+import { SpriteFacts, SpritesAccount } from "./own.ts";
 import { spritesPlugin } from "./plugin.ts";
 
 /** A Sprite machine's Sprite name: written by its make, `""` never read. */
@@ -32,12 +32,16 @@ export function serveMachine(host: FacetHost<PiRoamPrincipal>): void {
 				problem: () => problem.value,
 			};
 		},
-		making: async ({ thing, input }, ctx) => {
+		making: async ({ thing, input, by }, ctx) => {
 			await SpriteValue.start(thing, input.sprite, ctx);
+			// The token the owner pasted in the form, else a copy of the Pi's newest: kept under this machine.
+			const person = by.kind === "person" ? by.person : null;
+			await (await ctx.get(SpritesAccount, {})).save({ machine: thing, handle: input.token ?? null, person }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await machineGone(thing, ctx);
 			await (await ctx.get(SpritesChannels, {})).forget({ machine: thing }, ctx);
+			await (await ctx.get(SpritesAccount, {})).forget({ machine: thing }, ctx);
 		},
 	});
 	host.serve(SpriteFacts, ({ machine }, self) => {

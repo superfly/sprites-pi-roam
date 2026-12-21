@@ -4,6 +4,7 @@
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import type { Connection } from "@earendil-works/pi-roam/v1/server";
 import { type MachineHost, MachineHosts } from "@earendil-works/pi-roam/v1/server/environments";
+import { serveAccount } from "./account.ts";
 import { SpritesChannels, serveChannels } from "./channels.ts";
 import { spritesConnector } from "./connector.ts";
 import { serveMachine } from "./machine.ts";
@@ -12,6 +13,7 @@ import { serveTargets } from "./targets.ts";
 
 export default defineFacet((host) => {
 	serveMachine(host);
+	serveAccount(host);
 	serveChannels(host);
 	serveTargets(host);
 	// Each Sprite's connection by its host: the connector keeps them (a forward carrier would ask).

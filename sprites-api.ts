@@ -73,6 +73,36 @@ export async function getSprite(api: SpritesApi, sprite: string, signal?: AbortS
 	await response.body?.cancel();
 }
 
+/** The most Sprite names `listSprites` reads, in pages of `LIST_PAGE`. */
+const LIST_MAX = 1000;
+const LIST_PAGE = 200;
+
+/** The names of the token's organization's Sprites, in the API's order (at most `LIST_MAX`). */
+export async function listSprites(api: SpritesApi, signal?: AbortSignal): Promise<string[]> {
+	const names: string[] = [];
+	let next: string | undefined;
+	do {
+		const url = new URL(`${api.baseURL}/v1/sprites`);
+		url.searchParams.set("max_results", String(LIST_PAGE));
+		if (next !== undefined) url.searchParams.set("continuation_token", next);
+		const response = await fetch(url, { headers: headers(api), signal });
+		if (!response.ok) throw await failed(response, "listing Sprites");
+		const data = (await response.json()) as {
+			sprites?: { name?: unknown }[];
+			has_more?: unknown;
+			next_continuation_token?: unknown;
+		};
+		for (const sprite of data.sprites ?? []) if (typeof sprite.name === "string") names.push(sprite.name);
+		next =
+			data.has_more === true &&
+			typeof data.next_continuation_token === "string" &&
+			data.next_continuation_token !== ""
+				? data.next_continuation_token
+				: undefined;
+	} while (next !== undefined && names.length < LIST_MAX);
+	return names.slice(0, LIST_MAX);
+}
+
 /** Writes `data` to `path` on Sprite `sprite` (its folders made), with `mode`. */
 export async function writeFile(
 	api: SpritesApi,

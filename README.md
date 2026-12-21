@@ -33,15 +33,21 @@ Agents never see the Sprites token.
 
 ## For people
 
-- **Setup (owner)**: start the Pi's server with `SPRITES_TOKEN` set to a Sprites API token (`SPRITE_TOKEN` also
-  works; `SPRITES_API_URL` points at another API). The token decides which organization's Sprites the Pi reaches.
-- **Adding**: in a place's Settings, New here, then Machines, then Sprite. Enter the Sprite's name; it also names the
-  machine until you rename it. The Sprite must already exist.
-- **Settings** of a Sprite (Edit): the Sprite's name and the last problem reaching it, then the parts every machine
-  has (its terminals).
+- **Adding**: in a place's Settings, New here, then Machines, then Sprite. The first time, the Pi's owner pastes a
+  Sprites token (made at sprites.dev under Tokens) and selects Sign in. Then pick one of your Sprites, or type its
+  name; it also names the machine until you rename it. The Sprite must already exist. Later Sprites use the saved
+  token, so the form asks only for the name.
+- **Settings** of a Sprite (Edit): the Sprite's name and the last problem reaching it, then, for an owner, Replace
+  token (it replaces the token of every Sprite machine), then the parts every machine has (its terminals).
+- **Server token (optional)**: with no token saved, the server's `SPRITES_TOKEN` (or `SPRITE_TOKEN`) is used.
+  `SPRITES_API_URL` points at another API. The token decides which organization's Sprites the Pi reaches.
 
 ## Rules
 
+- **The token is kept in the vault.** A pasted token is checked with Sprites, then waits on the server under a
+  one-time handle that only the person who pasted it can use; a make or a replacement puts it in Pi's vault
+  (Secrets), one copy under each Sprite machine, which goes with the machine. No page, store, worker or agent gets it.
+  Only an owner pastes or replaces it.
 - **The token stays on the server.** Every channel to a Sprite, the server's own and each worker's, opens on the
   server through a local socket in a private folder; a worker gets only a ticket for that socket. An agent's ticket
   works only while its session's agents hold Work on the Sprite, and its channels close when that changes.
@@ -50,8 +56,6 @@ Agents never see the Sprites token.
 
 ## Not yet
 
-- A Sprites sign-in in Pi's Secrets instead of the server's environment, and listing the organization's Sprites to
-  pick from.
 - Port forwards (a forward carrier backed by Sprite URLs).
 - Checkpoints and restore as tools.
 
