@@ -1,7 +1,21 @@
 // The plugin's own names, which its facets share: not its public API (`contract.ts`), so no other plugin imports them.
 
-import { method, nul, obj, Problem, Server, type Static, str, union, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { SpriteMachineId } from "./contract.ts";
+import {
+	arr,
+	bool,
+	method,
+	nul,
+	obj,
+	PersonId,
+	Problem,
+	Server,
+	type Static,
+	str,
+	union,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
+import { AccountStatus, SpriteMachineId, SpritesAccount } from "./contract.ts";
 import { spritesPlugin } from "./plugin.ts";
 
 /** The file namespace of machine `machine`'s environments (`FileSystem.id`): the same on the server and workers. */
@@ -34,5 +48,53 @@ export const SpriteFacts = spritesPlugin.local("facts", {
 	members: {
 		sprite: str(),
 		report: method(obj({ problem: union([Problem, nul()]) })),
+	},
+});
+
+/** The longest Sprites token a page may paste. */
+export const TOKEN_MAX = 4096;
+
+/** The Sprites sign-in flow (Auth's `CredentialFlows`): named as the Sprites thing, which keeps what it signs in. */
+export const SIGN_IN_FLOW = flowOf(SpritesAccount);
+
+/** The flow's one method: OAuth in the browser at Sprites. */
+export const OAUTH = "oauth";
+
+/**
+ * A person's page's way to the Pi's sign-in to Sprites. `signedIn`: the Pi has a credential (its own, or the server's
+ * `SPRITES_TOKEN`); `owner`: the person is an owner, who alone signs in or out. `signIn` keeps the person's finished
+ * browser sign-in `attempt`; `keepToken` keeps a pasted token (checked with Sprites first); `signOut` drops the
+ * credential. `sprites` lists the Sprites the sign-in reaches.
+ */
+export const SpritesSignIn = spritesPlugin.remote("sign-in", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { signedIn: bool(), owner: bool(), status: AccountStatus },
+	methods: {
+		signIn: method(obj({ attempt: AttemptId })),
+		keepToken: method(obj({ token: str({ min: 1, max: TOKEN_MAX }) })),
+		signOut: method(obj({})),
+		sprites: method(undefined, arr(str())),
+	},
+});
+
+/**
+ * The Pi's sign-in to Sprites on the server (`account.ts`): how it stands, the bearer for a request (a browser
+ * sign-in's access token refreshed when it is about to run out; else a pasted token; else the server's
+ * `SPRITES_TOKEN`), and the owner's changes, checked by `SpritesSignIn`. `report` records a problem using it.
+ */
+export const SpritesKeeper = spritesPlugin.local("keeper", {
+	version: 1,
+	params: {},
+	members: {
+		signedIn: bool(),
+		status: AccountStatus,
+		bearer: method(obj({}), str()),
+		sprites: method(obj({}), arr(str())),
+		signIn: method(obj({ person: PersonId, attempt: AttemptId })),
+		keepToken: method(obj({ token: str({ min: 1, max: TOKEN_MAX }) })),
+		signOut: method(obj({})),
 	},
 });

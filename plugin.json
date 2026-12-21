@@ -4,5 +4,6 @@
 	"version": "0.1.0",
 	"title": "Sprites",
 	"description": "Sprites as machines: sessions work in a Sprite, a persistent Linux VM on Fly.io.",
-	"icon": "terminal"
+	"icon": "terminal",
+	"requires": ["pi.auth", "pi.secrets"]
 }
