@@ -14,7 +14,8 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { SpriteMachineId, TokenHandle } from "./contract.ts";
+import { AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
+import { AccountStatus, SpriteMachineId, SpritesAccount } from "./contract.ts";
 import { spritesPlugin } from "./plugin.ts";
 
 /** The file namespace of machine `machine`'s environments (`FileSystem.id`): the same on the server and workers. */
@@ -53,47 +54,47 @@ export const SpriteFacts = spritesPlugin.local("facts", {
 /** The longest Sprites token a page may paste. */
 export const TOKEN_MAX = 4096;
 
-/** A token staged: its handle, and the names of the Sprites it reaches (which also proves Sprites took it). */
-export const Staged = obj({ handle: TokenHandle, sprites: arr(str()) });
+/** The Sprites sign-in flow (Auth's `CredentialFlows`): named as the Sprites thing, which keeps what it signs in. */
+export const SIGN_IN_FLOW = flowOf(SpritesAccount);
+
+/** The flow's one method: OAuth in the browser at Sprites. */
+export const OAUTH = "oauth";
 
 /**
- * A person's page's way to the Pi's Sprites sign-in. `signedIn`: the Pi has a Sprites token (saved, or the server's
- * own). `owner`: the person is an owner, who alone pastes or replaces the token. `stage` checks a pasted token with
- * Sprites and keeps it a while under a handle that only this person's make or `replace` takes; `sprites` lists the
- * Sprites the Pi's token reaches; `replace` puts a staged token in place of the saved one for every Sprite machine,
- * `machine` (whose Settings asked) among them.
+ * A person's page's way to the Pi's sign-in to Sprites. `signedIn`: the Pi has a credential (its own, or the server's
+ * `SPRITES_TOKEN`); `owner`: the person is an owner, who alone signs in or out. `signIn` keeps the person's finished
+ * browser sign-in `attempt`; `keepToken` keeps a pasted token (checked with Sprites first); `signOut` drops the
+ * credential. `sprites` lists the Sprites the sign-in reaches.
  */
 export const SpritesSignIn = spritesPlugin.remote("sign-in", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { signedIn: bool(), owner: bool() },
+	state: { signedIn: bool(), owner: bool(), status: AccountStatus },
 	methods: {
-		stage: method(obj({ token: str({ min: 1, max: TOKEN_MAX }) }), Staged),
+		signIn: method(obj({ attempt: AttemptId })),
+		keepToken: method(obj({ token: str({ min: 1, max: TOKEN_MAX }) })),
+		signOut: method(obj({})),
 		sprites: method(undefined, arr(str())),
-		replace: method(obj({ handle: TokenHandle, machine: SpriteMachineId })),
 	},
 });
 
 /**
- * The Pi's Sprites tokens on the server, kept in the vault: a copy under each Sprite machine, so each goes with its
- * machine. `signedIn` as `SpritesSignIn`'s. `stage` and `take` hold pasted tokens under handles; `save` gives a new
- * machine the token its make staged, else the newest saved one; `replace` puts a staged token in every machine's place;
- * `tokenFor` reads a machine's, else the newest (`""`: none); `forget` drops a deleted machine's row.
+ * The Pi's sign-in to Sprites on the server (`account.ts`): how it stands, the bearer for a request (a browser
+ * sign-in's access token refreshed when it is about to run out; else a pasted token; else the server's
+ * `SPRITES_TOKEN`), and the owner's changes, checked by `SpritesSignIn`. `report` records a problem using it.
  */
-export const SpritesAccount = spritesPlugin.local("account", {
+export const SpritesKeeper = spritesPlugin.local("keeper", {
 	version: 1,
 	params: {},
 	members: {
 		signedIn: bool(),
-		stage: method(obj({ person: PersonId, token: str({ min: 1, max: TOKEN_MAX }) }), Staged),
+		status: AccountStatus,
+		bearer: method(obj({}), str()),
 		sprites: method(obj({}), arr(str())),
-		save: method(
-			obj({ machine: SpriteMachineId, handle: union([TokenHandle, nul()]), person: union([PersonId, nul()]) }),
-		),
-		replace: method(obj({ handle: TokenHandle, machine: SpriteMachineId, person: PersonId })),
-		tokenFor: method(obj({ machine: SpriteMachineId }), str()),
-		forget: method(obj({ machine: SpriteMachineId })),
+		signIn: method(obj({ person: PersonId, attempt: AttemptId })),
+		keepToken: method(obj({ token: str({ min: 1, max: TOKEN_MAX }) })),
+		signOut: method(obj({})),
 	},
 });

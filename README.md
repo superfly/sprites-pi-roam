@@ -33,21 +33,25 @@ Agents never see the Sprites token.
 
 ## For people
 
-- **Adding**: in a place's Settings, New here, then Machines, then Sprite. The first time, the Pi's owner pastes a
-  Sprites token (made at sprites.dev under Tokens) and selects Sign in. Then pick one of your Sprites, or type its
-  name; it also names the machine until you rename it. The Sprite must already exist. Later Sprites use the saved
-  token, so the form asks only for the name.
-- **Settings** of a Sprite (Edit): the Sprite's name and the last problem reaching it, then, for an owner, Replace
-  token (it replaces the token of every Sprite machine), then the parts every machine has (its terminals).
-- **Server token (optional)**: with no token saved, the server's `SPRITES_TOKEN` (or `SPRITE_TOKEN`) is used.
-  `SPRITES_API_URL` points at another API. The token decides which organization's Sprites the Pi reaches.
+- **Signing in**: in Global Settings, the Sprites row. The Pi's owner selects Sign in with Sprites, signs in to
+  Fly.io in the browser, and picks the organization. The Pi keeps that sign-in and renews it. An owner can also
+  select Use a token instead and paste a Sprites token (made at sprites.dev under Tokens). One sign-in serves every
+  Sprite machine on the Pi. The same row shows the organization and has Sign out.
+- **Adding**: in a place's Settings, New here, then Machines, then Sprite. If the Pi is not signed in, the form
+  shows the same sign-in first. Then pick one of your Sprites, or type its name; it also names the machine until you
+  rename it. The Sprite must already exist.
+- **Settings** of a Sprite (Edit): the Sprite's name and the last problem reaching it, then the parts every machine
+  has (its terminals).
+- **Server token (optional)**: with no sign-in saved, the server's `SPRITES_TOKEN` (or `SPRITE_TOKEN`) is used.
+  `SPRITES_API_URL` points at another API. The sign-in decides which organization's Sprites the Pi reaches.
 
 ## Rules
 
-- **The token is kept in the vault.** A pasted token is checked with Sprites, then waits on the server under a
-  one-time handle that only the person who pasted it can use; a make or a replacement puts it in Pi's vault
-  (Secrets), one copy under each Sprite machine, which goes with the machine. No page, store, worker or agent gets it.
-  Only an owner pastes or replaces it.
+- **The sign-in is kept in the vault.** The browser sign-in is OAuth 2.1 with PKCE against sprites.dev (scopes
+  `sprites:read sprites:write`). Its tokens, or a pasted token after Sprites accepts it, go in Pi's vault (Secrets)
+  under the Sprites account, one copy for the Pi. The access token lasts one hour and is renewed with the refresh
+  token before it ends; a refresh token that is not used for 7 days ends, and the row then asks to sign in again. No
+  page, store, worker or agent gets a token. Only an owner signs in, pastes a token or signs out.
 - **The token stays on the server.** Every channel to a Sprite, the server's own and each worker's, opens on the
   server through a local socket in a private folder; a worker gets only a ticket for that socket. An agent's ticket
   works only while its session's agents hold Work on the Sprite, and its channels close when that changes.

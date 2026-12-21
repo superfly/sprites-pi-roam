@@ -1,8 +1,10 @@
-// The Sprite machine on the page: its look, its make step, its Settings part, and the plugin's texts.
+// The plugin on the page: the Sprite machine (its look, its make step, its Settings part), the Sprites thing's
+// Settings (the Pi's sign-in to Sprites), and the plugin's texts.
 //
-// The make step signs the Pi in to Sprites first when it has no token (an owner pastes one; it is staged on the server
-// and only its handle goes in the make), then offers the Sprites the token reaches beside the name field. Settings
-// shows the Sprite's name and last problem for Edit, and lets an owner replace the token for every Sprite machine.
+// Signing in happens where it is needed: the Sprite form shows Sign in with Sprites while the Pi has no sign-in (an
+// owner's; others are told to ask one), and Settings, then Sprites, shows how the sign-in stands, with Sign out. The
+// browser sign-in is Auth's form; its credential stays on the server, and the Sprites thing takes it over
+// (`SpritesSignIn.signIn`). A pasted token is the other way in.
 
 import { Button, Field, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
@@ -21,20 +23,24 @@ import {
 	useMessageText,
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
+import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
 import { MachineSettingsExtras } from "@earendil-works/pi-roam/v1/web/environments";
 import { useEffect, useRef, useState } from "react";
-import { SpriteMachine, type SpriteMachineId, type SpriteMachineInput } from "./contract.ts";
+import { type AccountStatus, SpriteMachine, type SpriteMachineInput, SpritesAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { SpritesSignIn } from "./own.ts";
-
-/** What the page follows of the Pi's Sprites sign-in. */
-const SIGN_IN = ["signedIn", "owner"] as const;
-
-/** How many of the person's Sprites the make step offers at once. */
-const OFFERED = 12;
+import { OAUTH, SIGN_IN_FLOW, SpritesSignIn } from "./own.ts";
 
 /** What a Sprite's name looks like (as `SpriteName` checks it). */
 const NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+
+/** What the page follows of the Pi's sign-in to Sprites. */
+const SIGN_IN = ["signedIn", "owner", "status"] as const;
+
+/** The one method the form offers. */
+const METHODS = [OAUTH] as const;
+
+/** How many of the person's Sprites the make step offers at once. */
+const OFFERED = 12;
 
 export default defineFacet((_host, self) => {
 	thingPage(self, SpriteMachine, {
@@ -45,49 +51,113 @@ export default defineFacet((_host, self) => {
 		make: { component: SpriteMake },
 		settings: { component: SpriteSettings },
 	});
+	thingPage(self, SpritesAccount, {
+		title: messages.message("accountTitle"),
+		icon: ComputerIcon,
+		views: [],
+		configuration: true,
+		settings: { component: AccountSettings },
+	});
 	self.contribute(Translations, messages.translations);
 });
 
+/** The person's hold on the Pi's sign-in, and its state once ready. */
+function useSignIn() {
+	const holding = useHeld(SpritesSignIn, {}, SIGN_IN);
+	const held = holding.kind === "ready" ? holding.held : undefined;
+	return { holding, held };
+}
+
+/** Signing the Pi in to Sprites: in the browser, or with a pasted token. An owner's; others are told to ask one. */
+function SignIn({ held }: { readonly held: NonNullable<ReturnType<typeof useSignIn>["held"]> }) {
+	const { t } = useMessages(messages);
+	const signing = useAction(held);
+	const pasting = useAction(held);
+	const [paste, setPaste] = useState(false);
+	const [token, setToken] = useState("");
+	if (held.data.owner !== true) return <Text data-sprites-owner-needed="">{t("tokenOwnerNeeded")}</Text>;
+	return (
+		<Stack data-sprites-sign-in="" gap="small">
+			<Text>{t("signInHelp")}</Text>
+			{signing.pending ? (
+				<Text>{t("signedInAs")}…</Text>
+			) : (
+				<SignInForm
+					flow={SIGN_IN_FLOW}
+					label={t("signInBrowser")}
+					methods={METHODS}
+					name={t("accountTitle")}
+					onDone={(attempt) => signing.run((ctx) => held.plain.signIn({ attempt }, ctx))}
+					secondary={
+						paste ? undefined : (
+							<Button data-sprites-paste="" hierarchy="tertiary" onClick={() => setPaste(true)}>
+								{t("tokenInstead")}
+							</Button>
+						)
+					}
+				/>
+			)}
+			<ErrorLine text={signing.error} />
+			{paste ? (
+				<Stack gap="small">
+					<Field.Root>
+						<Field.Label>{t("tokenLabel")}</Field.Label>
+						<Input
+							autoComplete="off"
+							data-sprites-token=""
+							disabled={pasting.pending}
+							onValueChange={(value: string) => setToken(value)}
+							type="password"
+							value={token}
+						/>
+						<Field.Description>{t("tokenHelp")}</Field.Description>
+					</Field.Root>
+					<Button
+						data-sprites-use-token=""
+						disabled={token.trim() === ""}
+						hierarchy="secondary"
+						onClick={() =>
+							pasting.run(async (ctx) => {
+								await held.plain.keepToken({ token: token.trim() }, ctx);
+								setToken("");
+							})
+						}
+						pending={pasting.pending}
+					>
+						{t("tokenUse")}
+					</Button>
+					<ErrorLine text={pasting.error} />
+				</Stack>
+			) : null}
+		</Stack>
+	);
+}
+
 /**
- * The make step: a Sprites token first when the Pi has none (owners only), then the Sprite's name, with the person's
- * Sprites to pick from. The name also names the machine until the person names it otherwise.
+ * The make step: Sign in with Sprites while the Pi has no sign-in, then the Sprite's name, with the person's Sprites
+ * to pick from. The name also names the machine until the person names it otherwise.
  */
 function SpriteMake({ onState, prefill, blocked }: MakeProps<SpriteMachineInput>) {
 	const { t } = useMessages(messages);
-	const holding = useHeld(SpritesSignIn, {}, SIGN_IN);
-	const held = holding.kind === "ready" ? holding.held : undefined;
-	const signingIn = useAction(held);
+	const { holding, held } = useSignIn();
 	const listing = useAction(held);
 	const [sprite, setSprite] = useState(prefill?.sprite ?? "");
-	const [token, setToken] = useState("");
-	const [handle, setHandle] = useState<string | undefined>(undefined);
 	// The person's Sprites: `undefined` until listed, `null` when they can't be.
 	const [sprites, setSprites] = useState<readonly string[] | null | undefined>(undefined);
-	const signedIn = held?.data.signedIn === true || handle !== undefined;
-	const owner = held?.data.owner === true;
-	// Listed once the hold is ready and the Pi is signed in; a staged token lists them itself.
+	const signedIn = held?.data.signedIn === true;
+	// Listed once the Pi is signed in (also right after signing in here).
 	const listed = useRef(false);
 	useEffect(() => {
-		if (held === undefined || held.data.signedIn !== true || listed.current) return;
+		if (held === undefined || !signedIn || listed.current) return;
 		listed.current = true;
 		void listing
 			.run(async (ctx) => {
-				const result = await held.plain.sprites(ctx);
-				setSprites((now) => now ?? result);
+				setSprites(await held.plain.sprites(ctx));
 			})
 			.then((result) => {
-				if (result.kind === "failed") setSprites((now) => now ?? null);
+				if (result.kind === "failed") setSprites(null);
 			});
-	}, [held, listing]);
-	const signIn = () =>
-		signingIn.run(async (ctx) => {
-			if (held === undefined) return;
-			const staged = await held.plain.stage({ token: token.trim() }, ctx);
-			listed.current = true;
-			setHandle(staged.handle);
-			setSprites(staged.sprites);
-			setToken("");
-		});
+	}, [held, signedIn, listing]);
 	useMakeState(onState, (): MakeState<SpriteMachineInput> => {
 		const name = sprite.trim();
 		switch (holding.kind) {
@@ -100,44 +170,16 @@ function SpriteMake({ onState, prefill, blocked }: MakeProps<SpriteMachineInput>
 			case "ready":
 				break;
 		}
-		if (!signedIn) return { kind: "missing", line: owner ? t("tokenNeeded") : t("tokenOwnerNeeded"), name };
+		if (!signedIn) return { kind: "missing", line: t("signInNeeded"), name };
 		if (name === "") return { kind: "missing", line: t("makeMissing") };
 		if (name.length > 63 || !NAME.test(name)) return { kind: "missing", line: t("makeInvalid") };
-		return { kind: "ready", input: handle === undefined ? { sprite: name } : { sprite: name, token: handle }, name };
-	}, [holding, signedIn, owner, sprite, handle, t]);
-	if (holding.kind === "ready" && !signedIn) {
-		if (!owner) return <Text data-sprites-owner-needed="">{t("tokenOwnerNeeded")}</Text>;
-		return (
-			<Stack gap="small">
-				<Field.Root>
-					<Field.Label>{t("tokenLabel")}</Field.Label>
-					<Input
-						autoComplete="off"
-						data-sprites-token=""
-						disabled={blocked || signingIn.pending}
-						onValueChange={(value: string) => setToken(value)}
-						type="password"
-						value={token}
-					/>
-					<Field.Description>{t("tokenHelp")}</Field.Description>
-				</Field.Root>
-				<Button
-					data-sprites-sign-in=""
-					disabled={token.trim() === "" || blocked}
-					onClick={signIn}
-					pending={signingIn.pending}
-				>
-					{t("tokenSignIn")}
-				</Button>
-				<ErrorLine text={signingIn.error} />
-			</Stack>
-		);
-	}
+		return { kind: "ready", input: { sprite: name }, name };
+	}, [holding, signedIn, sprite, t]);
+	if (held !== undefined && !signedIn) return <SignIn held={held} />;
 	const typed = sprite.trim();
 	const offered = (sprites ?? []).filter((name) => name.startsWith(typed) && name !== typed).slice(0, OFFERED);
 	return (
 		<Stack gap="small">
-			{handle === undefined ? null : <Text>{t("tokenSaved")}</Text>}
 			<Field.Root>
 				<Field.Label>{t("makeSprite")}</Field.Label>
 				<Input
@@ -199,58 +241,51 @@ function SpriteSettings({ workspace, thing, readOnly, held }: ThingSettingsProps
 					)}
 				</Stack>
 			)}
-			{edit === undefined ? null : <TokenSettings machine={thing} readOnly={readOnly} />}
 			<MachineSettingsExtras machine={thing} readOnly={readOnly} workspace={workspace} />
 		</>
 	);
 }
 
-/** Settings' Sprites token: an owner pastes a new one, which replaces the token of every Sprite machine. */
-function TokenSettings({ machine, readOnly }: { readonly machine: SpriteMachineId; readonly readOnly: boolean }) {
+/** The Sprites thing's Settings: how the Pi's sign-in stands, signing in, and Sign out (an owner's). */
+function AccountSettings({ readOnly }: ThingSettingsProps<typeof SpritesAccount>) {
 	const { t } = useMessages(messages);
-	const holding = useHeld(SpritesSignIn, {}, SIGN_IN);
-	const held = holding.kind === "ready" ? holding.held : undefined;
-	const replacing = useAction(held);
-	const [token, setToken] = useState("");
-	const [done, setDone] = useState(false);
-	if (held === undefined || held.data.owner !== true) return null;
-	const replace = () =>
-		replacing.run(async (ctx) => {
-			setDone(false);
-			const staged = await held.plain.stage({ token: token.trim() }, ctx);
-			await held.plain.replace({ handle: staged.handle, machine }, ctx);
-			setToken("");
-			setDone(true);
-		});
+	const text = useMessageText();
+	const { held } = useSignIn();
+	const signingOut = useAction(held);
+	if (held === undefined) return null;
+	const status: AccountStatus | undefined = held.data.status;
+	if (status === undefined || status.kind === "signedOut")
+		return (
+			<Stack data-sprites-account="" gap="small">
+				<Text>{t("signedOut")}</Text>
+				{readOnly ? null : <SignIn held={held} />}
+			</Stack>
+		);
 	return (
-		<Stack data-sprites-token-settings="" gap="small">
-			<RowHeading>{t("tokenLabel")}</RowHeading>
-			<Field.Root>
-				<Input
-					aria-label={t("tokenLabel")}
-					autoComplete="off"
-					data-sprites-token=""
-					disabled={readOnly || replacing.pending}
-					onValueChange={(value: string) => {
-						setToken(value);
-						setDone(false);
-					}}
-					type="password"
-					value={token}
-				/>
-				<Field.Description>{t("tokenHelp")}</Field.Description>
-			</Field.Root>
-			<Button
-				data-sprites-replace=""
-				disabled={readOnly || token.trim() === ""}
-				hierarchy="secondary"
-				onClick={replace}
-				pending={replacing.pending}
-			>
-				{t("tokenReplace")}
-			</Button>
-			{done ? <Text>{t("tokenReplaced")}</Text> : null}
-			<ErrorLine text={replacing.error} />
+		<Stack data-sprites-account="" gap="small">
+			<RowHeading>{t("signedInAs")}</RowHeading>
+			{status.organization === "" ? null : (
+				<Text>
+					{t("signedInOrg")}: {status.organization}
+				</Text>
+			)}
+			<Text>{status.via === "browser" ? t("viaBrowser") : t("viaToken")}</Text>
+			{status.problem === null ? null : <Text>{text(status.problem.message)}</Text>}
+			{held.data.owner === true && !readOnly ? (
+				<>
+					{status.problem === null ? null : <SignIn held={held} />}
+					<Button
+						data-sprites-sign-out=""
+						hierarchy="secondary"
+						onClick={() => signingOut.run((ctx) => held.plain.signOut({}, ctx))}
+						pending={signingOut.pending}
+						semantic="negative"
+					>
+						{t("signOut")}
+					</Button>
+					<ErrorLine text={signingOut.error} />
+				</>
+			) : null}
 		</Stack>
 	);
 }

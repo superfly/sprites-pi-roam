@@ -103,6 +103,16 @@ export async function listSprites(api: SpritesApi, signal?: AbortSignal): Promis
 	return names.slice(0, LIST_MAX);
 }
 
+/** The name of the organization `api`'s token reaches (`""`: the API didn't say). */
+export async function organizationOf(api: SpritesApi, signal?: AbortSignal): Promise<string> {
+	const url = new URL(`${api.baseURL}/v1/sprites`);
+	url.searchParams.set("max_results", "1");
+	const response = await fetch(url, { headers: headers(api), signal });
+	if (!response.ok) throw await failed(response, "listing Sprites");
+	const data = (await response.json()) as { name?: unknown };
+	return typeof data.name === "string" ? data.name : "";
+}
+
 /** Writes `data` to `path` on Sprite `sprite` (its folders made), with `mode`. */
 export async function writeFile(
 	api: SpritesApi,

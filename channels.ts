@@ -24,7 +24,7 @@ import {
 import { givesTo, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SpriteMachineId } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { SpriteFacts, SpritesAccount, SpritesTarget } from "./own.ts";
+import { SpriteFacts, SpritesKeeper, SpritesTarget } from "./own.ts";
 import { spritesPlugin } from "./plugin.ts";
 import { problemOf, spritesError } from "./problems.ts";
 import { type OpenChannel, Relay, type Ticketed } from "./relay.ts";
@@ -83,12 +83,12 @@ export function serveChannels(host: FacetHost<PiRoamPrincipal>): void {
 			const facts = await ctx.get(SpriteFacts, { machine: ticket.machine });
 			try {
 				const sprite = facts.sprite.value;
-				const account = await ctx.get(SpritesAccount, {});
+				const keeper = await ctx.get(SpritesKeeper, {});
 				let saved: string;
 				try {
-					saved = await account.tokenFor({ machine: ticket.machine }, ctx);
+					saved = await keeper.bearer({}, ctx);
 				} finally {
-					account.release();
+					keeper.release();
 				}
 				const transport = await openSpriteChannel(spritesApi(process.env, saved), sprite, token, events, signal);
 				await facts.report({ problem: null }, ctx);

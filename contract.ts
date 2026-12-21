@@ -1,7 +1,20 @@
-// The Sprite machine's contract (`flydotio.sprites.sprite`): a machine that is one Sprite, reached through the Sprites
-// API with the Pi server's Sprites token. Data only: every facet imports it.
+// The plugin's contract: the Sprite machine (`flydotio.sprites.sprite`), a machine that is one Sprite, reached through
+// the Sprites API with the Pi's sign-in to Sprites; and the Sprites thing (`flydotio.sprites.account`), seeded once in
+// Global, which keeps that sign-in. Data only: every facet imports it.
 
-import { editor, type IdOf, nul, obj, opt, Problem, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	admin,
+	editor,
+	type IdOf,
+	lit,
+	nul,
+	obj,
+	oneOf,
+	Problem,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { messages } from "./messages.ts";
 import { spritesPlugin } from "./plugin.ts";
@@ -12,14 +25,8 @@ export { messages } from "./messages.ts";
 /** A Sprite's name, as the Sprites API spells it: lowercase letters, digits and dashes. */
 export const SpriteName = str({ min: 1, max: 63, pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" });
 
-/** A Sprites token the owner's page staged on the server: a one-time handle, never the token. */
-export const TokenHandle = str({ min: 1, max: 100 });
-
-/**
- * What a make hands over: the Sprite's name, and the handle of a Sprites token the owner pasted in the form. Without
- * one, the machine uses the token the Pi has saved (else the server's `SPRITES_TOKEN`).
- */
-export const SpriteMachineInput = obj({ sprite: SpriteName, token: opt(TokenHandle) });
+/** What a make hands over: the Sprite's name. The machine uses the Pi's sign-in to Sprites. */
+export const SpriteMachineInput = obj({ sprite: SpriteName });
 
 /** What a make hands over (see `SpriteMachineInput`). */
 export type SpriteMachineInput = Static<typeof SpriteMachineInput>;
@@ -52,3 +59,41 @@ export type SpriteMachineId = IdOf<typeof SpriteMachine>;
 
 /** A Sprite machine's id as a schema. */
 export const SpriteMachineId = str<SpriteMachineId>();
+
+/**
+ * How the Pi's sign-in to Sprites stands: signed out, or signed in by the browser (`browser`: OAuth, refreshed by the
+ * Pi) or with a pasted token (`token`), to `organization` (`""`: not known), with the last problem using it (`null`:
+ * none since it last worked; an ended browser sign-in says to sign in again).
+ */
+export const AccountStatus = union([
+	obj({ kind: lit("signedOut") }),
+	obj({
+		kind: lit("signedIn"),
+		via: oneOf("browser", "token"),
+		organization: str(),
+		problem: union([Problem, nul()]),
+	}),
+]);
+
+/** How the Pi's sign-in to Sprites stands (see `AccountStatus`). */
+export type AccountStatus = Static<typeof AccountStatus>;
+
+/**
+ * The Pi's sign-in to Sprites: one in Pi, seeded in Global, where its Settings show it. It keeps the credential in the
+ * vault, and every Sprite machine uses it. Manage (an Admin's) shows how it stands; only an owner signs in or out
+ * (through `SpritesSignIn`).
+ */
+export const SpritesAccount = spritesPlugin.thing("account", {
+	version: 1,
+	seed: { name: "Sprites", input: {} },
+	input: obj({}),
+	state: { status: AccountStatus },
+	ticks: {
+		manage: {
+			label: messages.message("tickManage"),
+			for: "people",
+			gives: ["status"],
+			atLeast: admin,
+		},
+	},
+});
