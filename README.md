@@ -57,9 +57,17 @@ Agents never see the Sprites token.
 
 ## Develop
 
-`@earendil-works/pi-roam` is not on npm yet: build a local release from a checkout of
-[earendil-works/pi](https://github.com/earendil-works/pi) (`npm run release:roam:local -- --out <release>`) and point
-the dev dependency at it, as `pi-roam plugin new --release <release>` does.
+`@earendil-works/pi-roam` is not on npm yet, so it is a peer dependency only: Pi Roam installs a plugin's dependencies
+with `npm install --omit=dev --legacy-peer-deps`, and npm still resolves every dev dependency, so one that isn't on npm
+fails the install. For development, build a local release from a checkout of
+[earendil-works/pi](https://github.com/earendil-works/pi) (`npm run release:roam:local -- --out <release>`) and install
+its tarballs without saving them:
+
+```sh
+npm install --ignore-scripts --no-save <release>/tarballs/*.tgz
+```
+
+Then:
 
 ```sh
 npm install --ignore-scripts
