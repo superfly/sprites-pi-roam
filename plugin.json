@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "flydotio.sprites",
+	"version": "0.1.0",
+	"title": "Sprites",
+	"description": "Sprites as machines: sessions work in a Sprite, a persistent Linux VM on Fly.io.",
+	"icon": "terminal"
+}
